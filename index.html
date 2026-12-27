@@ -1,0 +1,60 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Durak onlayn</title>
+<style>
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 30%,#1d7a55,#07291d);color:#fff;font:600 16px system-ui,sans-serif;text-align:center}
+main{max-width:520px;margin:auto;padding:20px 12px}
+h1{font:800 46px Georgia,serif;color:#f5d27a;margin:10px 0 24px}
+button,input{font:inherit;border:0;border-radius:12px;padding:13px;cursor:pointer}
+button{background:#f5d27a;color:#23180a}button:disabled{opacity:.45;cursor:default}
+#menu{display:grid;gap:12px}input{text-align:center;text-transform:uppercase}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0;min-height:60px}
+.c{width:58px;height:86px;border-radius:8px;background:#fff;color:#14141c;font:800 21px Georgia,serif;display:grid;place-items:center;padding:0;box-shadow:0 4px 8px #0007}
+.red{color:#c4142f}button.c{background:#fff}button.c:not(:disabled):hover{transform:translateY(-8px)}
+.back{width:34px;height:52px;background:repeating-linear-gradient(45deg,#8c1c2e 0 5px,#b4374a 5px 10px);border:3px solid #fff;box-sizing:border-box}
+#table{min-height:135px}#table .c+.c{margin-top:-38px;transform:rotate(9deg);position:relative}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>♠ Durak ♥</h1>
+<div id="menu"><button id="bot">Bot bilan o‘ynash</button><button id="make">Do‘st uchun xona ochish</button>
+<input id="code" maxlength="5" placeholder="Xona ID"><button id="join">Xonaga kirish</button></div>
+<p id="msg"></p>
+<div id="game" hidden><button id="share">Havolani nusxalash</button><div id="opp" class="row"></div><div id="info"></div>
+<div id="table" class="row"></div><div id="hand" class="row"></div>
+<button id="pass">Bito</button> <button id="again">Qayta o‘ynash</button> <button id="exit">Chiqish</button></div>
+</main><script>
+const $=i=>document.getElementById(i),SYM=['♥','♦','♣','♠'],NAME={11:'V',12:'D',13:'K',14:'T'};
+let me=JSON.parse(sessionStorage.getItem('durak')||'null'),busy=false,last='';
+const say=t=>$('msg').textContent=t;
+async function call(act,extra){
+  const r=await fetch('/api',{method:'POST',body:JSON.stringify({act,...me,...extra})});return r.json();
+}
+function card(c,tag){const e=document.createElement(tag||'div');e.className='c'+(c.s<2?' red':'');e.textContent=(NAME[c.r]||c.r)+SYM[c.s];return e}
+function render(v){
+  const s=JSON.stringify(v);if(s===last)return;last=s;
+  $('menu').hidden=true;$('game').hidden=false;$('share').hidden=v.bot;$('share').textContent='ID: '+v.id+' — havolani nusxalash';
+  $('opp').replaceChildren(...Array.from({length:v.opp},()=>{const d=document.createElement('div');d.className='c back';return d}));
+  $('info').textContent='Kozir: '+SYM[v.tr]+' · Kolodada: '+v.left;
+  $('table').replaceChildren(...v.a.map((c,i)=>{const g=document.createElement('div');g.append(card(c));if(v.b[i])g.append(card(v.b[i]));return g}));
+  $('hand').replaceChildren(...v.hand.map((c,i)=>{const e=card(c,'button');e.disabled=!c.ok;e.onclick=()=>act('play',{i});return e}));
+  const att=v.att===v.me;
+  $('pass').textContent=att?'Bito':'Olaman';$('pass').disabled=!v.my||!v.a.length;$('again').hidden=v.win<0;
+  say(!v.ready?'Do‘stingizga ID yoki havolani yuboring.':v.win===2?'Durang!':v.win>=0?(v.win===v.me?'🏆 Siz yutdingiz!':'Siz durak bo‘ldingiz!'):!v.my?'Raqib o‘ylayapti…':att?(v.a.length?'Yana tashlang yoki Bito':'Siz hujum qilasiz'):'Yoping yoki oling');
+}
+function leave(){me=null;last='';sessionStorage.removeItem('durak');$('menu').hidden=false;$('game').hidden=true;say('')}
+async function act(a,extra){
+  if(busy)return;busy=true;
+  try{
+    const v=await call(a,extra),mine=me&&me.id;
+    if(v.error){if(v.gone)leave();say(v.error)}
+    else{if(v.token){me={id:v.id,token:v.token};sessionStorage.setItem('durak',JSON.stringify(me))}if(me&&(v.token||mine))render(v)}
+  }catch{say('Internet bilan muammo.')}
+  busy=false;
+}
+$('bot').onclick=()=>act('new',{bot:true});$('make').onclick=()=>act('new');
+$('join').onclick=()=>act('join',{id:$('code').value.trim()});
+$('pass').onclick=()=>act('play',{i:-1});$('again').onclick=()=>act('again');$('exit').onclick=leave;
+$('share').onclick=()=>navigator.clipboard.writeText(location.origin+'/?id='+me.id).then(()=>say('Havola nusxalandi.'));
+const q=new URLSearchParams(location.search).get('id');
+if(q){$('code').value=q;if(!me||me.id!==q.toUpperCase()){me=null;act('join',{id:q})}}
+setInterval(()=>{if(me)act('state')},800);
+</script></body></html>
